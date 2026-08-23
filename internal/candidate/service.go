@@ -85,16 +85,19 @@ func (s *Service) GenerateForSegment(ctx context.Context, st store.Storer,
 // 会显著抬升响度的激进候选。
 func (s *Service) emit(ctx context.Context, st store.Storer, seg *model.Segment,
 	op model.RepairOp, startMS, endMS int64) ([]*model.RepairCandidate, error) {
+	asset, err := st.GetAsset(ctx, seg.AssetID)
+	if err != nil {
+		return nil, err
+	}
 	c := &model.RepairCandidate{
-		ID:          newCanID(),
-		AssetID:     seg.AssetID,
-		SegmentID:   seg.ID,
-		Op:          op,
-		StartMS:     startMS,
-		EndMS:       endMS,
-		MaskStartMS: startMS - MaskExpansionMS,
-		// BUG: the impact mask is allowed to extend beyond the asset boundary.
-		MaskEndMS:    endMS + MaskExpansionMS + 1000,
+		ID:           newCanID(),
+		AssetID:      seg.AssetID,
+		SegmentID:    seg.ID,
+		Op:           op,
+		StartMS:      startMS,
+		EndMS:        endMS,
+		MaskStartMS:  startMS - MaskExpansionMS,
+		MaskEndMS:    endMS + MaskExpansionMS,
 		AnchorDB:     seg.RMSDB,
 		LoudnessDB:   targetLoudness(op, seg.RMSDB),
 		AlgorithmVer: AlgorithmVersion,
@@ -102,8 +105,13 @@ func (s *Service) emit(ctx context.Context, st store.Storer, seg *model.Segment,
 		CreatedAt:    model.TimeNow(),
 		UpdatedAt:    model.TimeNow(),
 	}
+	// 影响掩码不得越界：起点不早于 0，终点不晚于资产时长，
+	// 超出资产尾部的范围必须被裁剪到时长之内。
 	if c.MaskStartMS < 0 {
 		c.MaskStartMS = 0
+	}
+	if c.MaskEndMS > asset.DurationMS {
+		c.MaskEndMS = asset.DurationMS
 	}
 	if err := st.InsertCandidate(ctx, c); err != nil {
 		return nil, err
