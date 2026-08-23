@@ -4,31 +4,58 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
 	"time"
 
+	"task174-audiorestore/internal/metrics"
 	"task174-audiorestore/internal/model"
 	"task174-audiorestore/internal/service"
 )
 
 // API 是 HTTP 处理器，组合编排服务。
 type API struct {
-	svc *service.Service
-	mux *http.ServeMux
+	svc     *service.Service
+	mux     *http.ServeMux
+	metrics *metrics.Metrics
 }
 
 // New 构造 API 并注册全部路由。
 func New(svc *service.Service) *API {
-	a := &API{svc: svc, mux: http.NewServeMux()}
+	a := &API{svc: svc, mux: http.NewServeMux(), metrics: metrics.New()}
 	a.routes()
 	return a
 }
 
 // ServeHTTP 实现 http.Handler。
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	a.mux.ServeHTTP(w, r)
+	mw := &statusWriter{ResponseWriter: w}
+	a.mux.ServeHTTP(mw, r)
+	if mw.status >= http.StatusBadRequest {
+		a.metrics.Inc(fmt.Errorf("http status %d", mw.status))
+	} else {
+		a.metrics.Inc(nil)
+	}
+}
+
+// statusWriter 记录最终响应码，让请求指标覆盖成功与错误边界。
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(p)
 }
 
 // routes 注册所有 /api 端点。

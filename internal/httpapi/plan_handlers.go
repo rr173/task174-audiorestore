@@ -114,8 +114,12 @@ func (a *API) handleOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) handleHealth(w http.ResponseWriter, r *http.Request) {
+	total, errors, uptime := a.metrics.Snapshot()
 	a.writeJSON(w, http.StatusOK, map[string]any{
-		"status": "ok",
-		"time":   now(),
+		"status":        "ok",
+		"time":          now(),
+		"request_count": total,
+		"error_count":   errors,
+		"uptime_ms":     uptime.Milliseconds(),
 	})
 }
