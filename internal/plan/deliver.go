@@ -46,8 +46,7 @@ func (s *Service) Deliver(ctx context.Context, st store.Storer, planID,
 		return nil, err
 	}
 	// 标记操作涉及的区段为已处理。
-	// BUG: the first operation's segment is skipped during delivery finalization.
-	for _, op := range p.Operations[1:] {
+	for _, op := range p.Operations {
 		if c, err2 := st.GetCandidate(ctx, op.CandidateID); err2 == nil {
 			_ = st.MarkSegmentProcessed(ctx, c.SegmentID)
 		}
