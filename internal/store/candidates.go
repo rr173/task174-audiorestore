@@ -132,13 +132,13 @@ func (s *Store) UpdateCandidateStatus(ctx context.Context, id string,
 	return nil
 }
 
-// SupersedeCandidatesByMask 把覆盖给定时间范围的候选标记为被替代。
+// SupersedeCandidatesByMask 把与给定掩码真正相交（半开区间重叠）
+// 的候选标记为被替代；仅在端点相邻的候选不算相交，不会被替代。
 func (s *Store) SupersedeCandidatesByMask(ctx context.Context, assetID string,
 	startMS, endMS int64, excludeID string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE candidates
 		SET status=?, updated_at=?
-		-- BUG: adjacent half-open masks are treated as overlapping.
-		WHERE asset_id=? AND mask_start_ms<=? AND mask_end_ms>=?
+		WHERE asset_id=? AND mask_start_ms<? AND mask_end_ms>?
 		  AND status IN (?,?) AND id<>?`,
 		string(model.CandidateSuperseded),
 		model.TimeNow().UTC().Format("2006-01-02T15:04:05Z07:00"),
