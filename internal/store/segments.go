@@ -24,14 +24,29 @@ func scanSegment(row interface{ Scan(...any) error }) (*model.Segment, error) {
 }
 
 // InsertSegment 幂等写入区段：同资产同边界只保留首次记录。
+// 重复上传同一摘要返回首次写入的区段，保持区段 ID 稳定——
+// 引用旧 ID 的瑕疵证据、候选与方案操作不会因重写而失效。
 func (s *Store) InsertSegment(ctx context.Context, sg *model.Segment) error {
-	// BUG: replacing on the uniqueness conflict changes the stable segment ID.
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO segments
+	_, err := s.db.ExecContext(ctx, `INSERT INTO segments
 		(id,asset_id,start_ms,end_ms,peak_db,rms_db,status,created_at)
-		VALUES(?,?,?,?,?,?,?,?)`,
+		VALUES(?,?,?,?,?,?,?,?)
+		ON CONFLICT(asset_id, start_ms, end_ms) DO NOTHING`,
 		sg.ID, sg.AssetID, sg.StartMS, sg.EndMS, sg.PeakDB, sg.RMSDB,
 		string(model.SegmentUndetected), model.TimeNow().UTC().Format("2006-01-02T15:04:05Z07:00"))
-	return err
+	if err != nil {
+		return err
+	}
+	// 回填首次写入的稳定区段（首次 ID、首次创建时间），
+	// 保证重复上传返回同一身份。
+	row := s.db.QueryRowContext(ctx, `SELECT `+segmentCols+` FROM segments
+		WHERE asset_id=? AND start_ms=? AND end_ms=?`,
+		sg.AssetID, sg.StartMS, sg.EndMS)
+	got, err := scanSegment(row)
+	if err != nil {
+		return err
+	}
+	*sg = *got
+	return nil
 }
 
 // ListSegments 列出资产的全部区段，按起始时间排序。
