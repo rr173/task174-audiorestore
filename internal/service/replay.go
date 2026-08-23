@@ -37,8 +37,10 @@ func (s *Service) ValidateReplay(ctx context.Context, planID string) (*ReplaySta
 	}
 	for i := 1; i < len(p.Operations); i++ {
 		prev, cur := p.Operations[i-1], p.Operations[i]
-		// BUG: adjacent half-open operations are treated as overlapping.
-		if cur.StartMS <= prev.EndMS {
+		// 操作区间为半开 [StartMS, EndMS)，与 constraint.overlap 一致。
+		// 仅当下一段在前段结束之前开始才构成真正重叠；
+		// 时间上相邻（cur.StartMS == prev.EndMS）无实际交集，应予接受。
+		if cur.StartMS < prev.EndMS {
 			st.NonOverlap = false
 			break
 		}
