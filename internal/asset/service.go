@@ -82,8 +82,9 @@ func (s *Service) BeginRepair(ctx context.Context, st AssetStore, id string) (*m
 		return nil, err
 	}
 	switch a.Status {
-	case model.AssetPending, model.AssetReviewable, model.AssetRepairing:
-		// BUG: assets can enter repair before reviewable promotion.
+	case model.AssetReviewable, model.AssetRepairing:
+		// 仅可复核（已完成状态提升）可进入修复中；修复中可重复进入（幂等）。
+		// 待分析必须先 Promote 提升为可复核，禁止直接开始修复。
 	default:
 		return nil, fmt.Errorf("%w: 资产 %s 当前为 %s，不可开始修复",
 			model.ErrBadTransition, id, a.Status)
