@@ -47,13 +47,14 @@ func (s *Store) InsertCandidate(ctx context.Context, c *model.RepairCandidate) e
 	return err
 }
 
-// GetCandidate 读取候选。
+// GetCandidate 读取候选；缺失时返回资源不存在错误，
+// 使引用其结果的调用方能区分「不存在」与「读取出错」，
+// 避免把空指针当作成功返回而触发下游空指针崩溃。
 func (s *Store) GetCandidate(ctx context.Context, id string) (*model.RepairCandidate, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT `+candidateCols+` FROM candidates WHERE id=?`, id)
 	c, err := scanCandidate(row)
 	if err == sql.ErrNoRows {
-		// BUG: missing candidate references are returned as a nil success.
-		return nil, nil
+		return nil, &model.NotFoundError{Resource: "修复候选", ID: id}
 	}
 	return c, err
 }

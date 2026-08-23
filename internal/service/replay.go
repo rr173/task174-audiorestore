@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"task174-audiorestore/internal/model"
@@ -21,6 +22,8 @@ type ReplayStatus struct {
 // ValidateReplay 校验方案是否满足可回放不变量：
 // 操作不重叠、按时间有序、引用候选全部为已批准。
 // 该能力供审计与测试复用，不写库。
+// 若清单引用了不存在的候选，返回明确的失效引用错误而非崩溃，
+// 使服务在数据残缺时仍保持稳定。
 func (s *Service) ValidateReplay(ctx context.Context, planID string) (*ReplayStatus, error) {
 	p, err := s.plan.Get(ctx, s.store, planID)
 	if err != nil {
@@ -38,9 +41,12 @@ func (s *Service) ValidateReplay(ctx context.Context, planID string) (*ReplaySta
 	for _, op := range p.Operations {
 		candidate, err := s.store.GetCandidate(ctx, op.CandidateID)
 		if err != nil {
+			if model.IsNotFound(err) {
+				return nil, fmt.Errorf("%w: 方案 %s 的操作 %d 引用候选 %s 已不存在",
+					model.ErrStaleReference, p.ID, op.Position, op.CandidateID)
+			}
 			return nil, err
 		}
-		// BUG: a missing persisted candidate is dereferenced during replay.
 		if candidate.Status != model.CandidateApproved {
 			st.Frozen = false
 		}
