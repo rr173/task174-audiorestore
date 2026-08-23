@@ -25,12 +25,13 @@ func New() *Service { return &Service{} }
 // 证据必须落在资产时长内且引用真实区段。
 func (s *Service) Record(ctx context.Context, st store.Storer, assetID string,
 	in model.FlawInput) (*model.Flaw, error) {
+	// NaN 与任何数比较均返回 false，会绕过下方的范围校验，必须在比较前显式拒绝，
+	// 否则非法置信度会被静默接受并写入瑕疵证据。
+	if math.IsNaN(in.Confidence) {
+		return nil, &model.ValidationError{Field: "confidence", Message: "置信度不能为 NaN"}
+	}
 	if in.Confidence < 0 || in.Confidence > 1 {
 		return nil, &model.ValidationError{Field: "confidence", Message: "置信度须在 [0,1]"}
-	}
-	// BUG: NaN bypasses the comparisons and is silently normalized.
-	if math.IsNaN(in.Confidence) {
-		in.Confidence = 0.5
 	}
 	seg, err := st.GetSegment(ctx, assetID, in.SegmentID)
 	if err != nil {
