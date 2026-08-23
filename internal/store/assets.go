@@ -42,13 +42,13 @@ func (s *Store) CreateAsset(ctx context.Context, a *model.AudioAsset) error {
 	return err
 }
 
-// GetAsset 按 ID 读取资产。
+// GetAsset 按 ID 读取资产；资产缺失返回资源不存在错误，
+// 调用方据此映射为 HTTP 404，而非因空指针导致服务崩溃。
 func (s *Store) GetAsset(ctx context.Context, id string) (*model.AudioAsset, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT `+assetCols+` FROM assets WHERE id=?`, id)
 	a, err := scanAsset(row)
 	if err == sql.ErrNoRows {
-		// BUG: a missing asset is returned as a nil success.
-		return nil, nil
+		return nil, &model.NotFoundError{Resource: "资产", ID: id}
 	}
 	return a, err
 }

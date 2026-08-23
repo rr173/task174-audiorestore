@@ -37,8 +37,6 @@ func (a *API) handleGetAsset(w http.ResponseWriter, r *http.Request) {
 		a.writeErr(w, err)
 		return
 	}
-	// BUG: the handler assumes a successful lookup always returns an asset.
-	_ = asset.Status
 	a.writeJSON(w, http.StatusOK, asset)
 }
 
