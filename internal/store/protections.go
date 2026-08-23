@@ -40,12 +40,13 @@ func (s *Store) ListProtectedRegions(ctx context.Context, assetID string) ([]*mo
 }
 
 // OverlappingProtectedRegion 返回与 [start,end) 重叠的首个保护区。
+// 半开区间下相邻（首尾相接）不视为重叠：仅当 start_ms<end 且 end_ms>start 才命中，
+// 与 constraint.overlap 及 ListOverlappingCandidates 的判定保持一致。
 func (s *Store) OverlappingProtectedRegion(ctx context.Context, assetID string,
 	startMS, endMS int64) (*model.ProtectedRegion, error) {
 	row := s.db.QueryRowContext(ctx, `SELECT id,asset_id,start_ms,end_ms,label,created_by,created_at
 		FROM protected_regions
-		-- BUG: adjacent half-open regions are treated as overlapping.
-		WHERE asset_id=? AND start_ms<=? AND end_ms>=? LIMIT 1`,
+		WHERE asset_id=? AND start_ms<? AND end_ms>? LIMIT 1`,
 		assetID, endMS, startMS)
 	var p model.ProtectedRegion
 	var created string
